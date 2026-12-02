@@ -1,0 +1,635 @@
+{
+    "info": {
+        "name": "Avisos de siniestro de autos",
+        "description": "Contrato del corte vertical: radicación y consulta de avisos de siniestro. Ejecutar en orden: las solicitudes encadenan variables (occurredAt, claimNumber, nextCursor).",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:3000/api/v1"
+        },
+        {
+            "key": "policyNumber",
+            "value": "AUT-0004127"
+        }
+    ],
+    "item": [
+        {
+            "name": "Consulta",
+            "item": [
+                {
+                    "name": "GET avisos de la póliza (200)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const body = pm.response.json()",
+                                    "pm.test('status 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('incluye datos de la póliza', () => pm.expect(body.poliza.numero).to.eql(pm.collectionVariables.get('policyNumber')))",
+                                    "pm.test('ordenados del más reciente al más antiguo', () => {",
+                                    "    const dates = body.avisos.map(aviso => Date.parse(aviso.fechaOcurrencia))",
+                                    "    pm.expect(dates).to.eql([...dates].sort((first, second) => second - first))",
+                                    "})",
+                                    "pm.test('documento y teléfono enmascarados', () => body.avisos.forEach(aviso => {",
+                                    "    pm.expect(aviso.conductor.numeroDocumento).to.match(/^X+[A-Z0-9]{4}$/)",
+                                    "    pm.expect(aviso.conductor.telefono).to.match(/^X+[0-9]{4}$/)",
+                                    "}))",
+                                    "pm.test('responde x-request-id', () => pm.response.to.have.header('x-request-id'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos"
+                    }
+                },
+                {
+                    "name": "GET primera página con limite=1 (200)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const body = pm.response.json()",
+                                    "pm.test('status 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('una página de un aviso', () => pm.expect(body.avisos).to.have.lengthOf(1))",
+                                    "pm.test('hay página siguiente', () => pm.expect(body.siguienteCursor).to.be.a('string'))",
+                                    "pm.collectionVariables.set('firstPageClaimNumber', body.avisos[0].radicado)",
+                                    "pm.collectionVariables.set('nextCursor', body.siguienteCursor)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos?limite=1"
+                    }
+                },
+                {
+                    "name": "GET página siguiente con cursor (200)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const body = pm.response.json()",
+                                    "pm.test('status 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('no repite el aviso de la página anterior', () => pm.expect(body.avisos[0].radicado).to.not.eql(pm.collectionVariables.get('firstPageClaimNumber')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos?limite=1&cursor={{nextCursor}}"
+                    }
+                },
+                {
+                    "name": "GET póliza inexistente (404 POLIZA_NO_EXISTE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('codigo POLIZA_NO_EXISTE', () => pm.expect(pm.response.json().codigo).to.eql('POLIZA_NO_EXISTE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/AUT-9999999/avisos"
+                    }
+                },
+                {
+                    "name": "GET cursor inválido (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('campo cursor', () => pm.expect(pm.response.json()).to.include({ codigo: 'DATOS_INVALIDOS', campo: 'cursor' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos?cursor=no-es-un-cursor"
+                    }
+                },
+                {
+                    "name": "GET limite fuera de rango (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('campo limite', () => pm.expect(pm.response.json()).to.include({ codigo: 'DATOS_INVALIDOS', campo: 'limite' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos?limite=500"
+                    }
+                },
+                {
+                    "name": "GET ruta inexistente (404 RUTA_NO_EXISTE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('codigo RUTA_NO_EXISTE', () => pm.expect(pm.response.json().codigo).to.eql('RUTA_NO_EXISTE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/polizas"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Radicación",
+            "item": [
+                {
+                    "name": "POST aviso nuevo (201)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const toColombianDateTime = instant => new Date(instant.getTime() - 5 * 3600e3).toISOString().slice(0, 16) + ':00-05:00'",
+                                    "const minutesAgo = 60 + Math.floor(Math.random() * 2_800)",
+                                    "pm.collectionVariables.set('occurredAt', toColombianDateTime(new Date(Date.now() - minutesAgo * 60_000)))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const body = pm.response.json()",
+                                    "pm.test('status 201', () => pm.response.to.have.status(201))",
+                                    "pm.test('radicado SIN-AAAA-NNNNNNN', () => pm.expect(body.radicado).to.match(/^SIN-\\d{4}-\\d{7}$/))",
+                                    "pm.test('no extemporáneo y registrado', () => pm.expect(body).to.include({ extemporaneo: false, estado: 'REGISTRADO' }))",
+                                    "pm.test('fecha de aviso del servidor en hora de Colombia', () => pm.expect(body.fechaAviso).to.match(/-05:00$/))",
+                                    "pm.test('conductor enmascarado', () => pm.expect(body.conductor).to.include({ numeroDocumento: 'XXXXXX4410', telefono: 'XXXXXX7781' }))",
+                                    "pm.collectionVariables.set('claimNumber', body.radicado)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"{{occurredAt}}\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo, sin heridos.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST reenvío del mismo evento tras falla de red (200, mismo radicado)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('mismo radicado', () => pm.expect(pm.response.json().radicado).to.eql(pm.collectionVariables.get('claimNumber')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"{{occurredAt}}\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo, sin heridos.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST aviso extemporáneo (201, extemporaneo=true)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const toColombianDateTime = instant => new Date(instant.getTime() - 5 * 3600e3).toISOString().slice(0, 16) + ':00-05:00'",
+                                    "const minutesAgo = 7 * 1_440 + Math.floor(Math.random() * 18 * 1_440)",
+                                    "pm.collectionVariables.set('lateOccurredAt', toColombianDateTime(new Date(Date.now() - minutesAgo * 60_000)))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 201', () => pm.response.to.have.status(201))",
+                                    "pm.test('extemporáneo, no rechazado', () => pm.expect(pm.response.json().extemporaneo).to.eql(true))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"{{lateOccurredAt}}\",\n    \"tipoEvento\": \"HURTO_PARCIAL\",\n    \"ciudad\": \"Medellín\",\n    \"descripcion\": \"Hurto de espejos retrovisores con el vehículo estacionado.\",\n    \"conductor\": { \"tipoDocumento\": \"CE\", \"numeroDocumento\": \"E1234567\", \"telefono\": \"6014427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST póliza hoy VENCIDA con evento dentro de su vigencia (201 o 200)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('radicado o ya radicado', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]))",
+                                    "pm.test('último minuto de la vigencia', () => pm.expect(pm.response.json().fechaOcurrencia).to.eql('2026-10-31T23:59:00-05:00'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/AUT-0215560/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"TUV908\",\n    \"fechaOcurrencia\": \"2026-10-31T23:59:00-05:00\",\n    \"tipoEvento\": \"HURTO_TOTAL\",\n    \"ciudad\": \"Cali\",\n    \"descripcion\": \"Hurto total de la camioneta en la vía pública.\",\n    \"conductor\": { \"tipoDocumento\": \"PA\", \"numeroDocumento\": \"PA4459001\", \"telefono\": \"3001234567\" }\n}"
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Errores de radicación",
+            "item": [
+                {
+                    "name": "POST póliza inexistente (404 POLIZA_NO_EXISTE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('codigo POLIZA_NO_EXISTE', () => pm.expect(pm.response.json().codigo).to.eql('POLIZA_NO_EXISTE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/AUT-9999999/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"2026-11-17T21:30:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST antes del inicio de vigencia (422 POLIZA_NO_VIGENTE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('POLIZA_NO_VIGENTE en fechaOcurrencia', () => pm.expect(pm.response.json()).to.include({ codigo: 'POLIZA_NO_VIGENTE', campo: 'fechaOcurrencia' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/AUT-0388211/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"BCD731\",\n    \"fechaOcurrencia\": \"2026-11-19T22:00:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST instante UTC anterior al inicio en hora de Colombia (422 POLIZA_NO_VIGENTE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('codigo POLIZA_NO_VIGENTE', () => pm.expect(pm.response.json().codigo).to.eql('POLIZA_NO_VIGENTE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"2026-03-01T04:59:00Z\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST placa de otro vehículo (422 PLACA_NO_CORRESPONDE)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('PLACA_NO_CORRESPONDE en placa', () => pm.expect(pm.response.json()).to.include({ codigo: 'PLACA_NO_CORRESPONDE', campo: 'placa' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"KLM45F\",\n    \"fechaOcurrencia\": \"2026-11-17T21:30:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST fecha de ocurrencia futura (422 FECHA_FUTURA)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const toColombianDateTime = instant => new Date(instant.getTime() - 5 * 3600e3).toISOString().slice(0, 16) + ':00-05:00'",
+                                    "pm.collectionVariables.set('futureOccurredAt', toColombianDateTime(new Date(Date.now() + 86_400_000)))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('FECHA_FUTURA en fechaOcurrencia', () => pm.expect(pm.response.json()).to.include({ codigo: 'FECHA_FUTURA', campo: 'fechaOcurrencia' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"{{futureOccurredAt}}\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST placa con formato inválido (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('DATOS_INVALIDOS en placa', () => pm.expect(pm.response.json()).to.include({ codigo: 'DATOS_INVALIDOS', campo: 'placa' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JK-482\",\n    \"fechaOcurrencia\": \"2026-11-17T21:30:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST documento que no cumple su tipo (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('DATOS_INVALIDOS en conductor.numeroDocumento', () => pm.expect(pm.response.json()).to.include({ codigo: 'DATOS_INVALIDOS', campo: 'conductor.numeroDocumento' }))",
+                                    "pm.test('no devuelve el valor enviado', () => pm.expect(pm.response.text()).to.not.include('AB123456'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"2026-11-17T21:30:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"AB123456\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST campo asignado por el servidor (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('DATOS_INVALIDOS en fechaAviso', () => pm.expect(pm.response.json()).to.include({ codigo: 'DATOS_INVALIDOS', campo: 'fechaAviso' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"placa\": \"JKP482\",\n    \"fechaOcurrencia\": \"2026-11-17T21:30:00-05:00\",\n    \"fechaAviso\": \"2026-11-17T21:30:00-05:00\",\n    \"tipoEvento\": \"CHOQUE_SIMPLE\",\n    \"ciudad\": \"Bogotá\",\n    \"descripcion\": \"Choque leve por alcance en un semáforo.\",\n    \"conductor\": { \"tipoDocumento\": \"CC\", \"numeroDocumento\": \"1020304410\", \"telefono\": \"3104427781\" }\n}"
+                        }
+                    }
+                },
+                {
+                    "name": "POST JSON mal formado (422 DATOS_INVALIDOS)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('codigo DATOS_INVALIDOS', () => pm.expect(pm.response.json().codigo).to.eql('DATOS_INVALIDOS'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{ \"placa\": "
+                        }
+                    }
+                },
+                {
+                    "name": "POST cuerpo mayor a 10 KB (413 CUERPO_DEMASIADO_GRANDE)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('oversizedDescription', 'a'.repeat(12_000))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('status 413', () => pm.response.to.have.status(413))",
+                                    "pm.test('codigo CUERPO_DEMASIADO_GRANDE', () => pm.expect(pm.response.json().codigo).to.eql('CUERPO_DEMASIADO_GRANDE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/polizas/{{policyNumber}}/avisos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{ \"descripcion\": \"{{oversizedDescription}}\" }"
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

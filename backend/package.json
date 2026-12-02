@@ -6,7 +6,7 @@
     "scripts": {
         "postinstall": "prisma generate",
         "build": "nest build",
-        "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
+        "format": "prettier --write \"{src,test,prisma}/**/*.ts\"",
         "start": "nest start",
         "start:dev": "nest start --watch",
         "start:prod": "node dist/main",
@@ -16,7 +16,8 @@
         "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
         "db:migrate": "prisma migrate deploy",
         "db:migrate:dev": "prisma migrate dev",
-        "db:seed": "prisma db seed"
+        "db:seed": "prisma db seed",
+        "db:seed:performance": "ts-node prisma/seed-performance.ts"
     },
     "prisma": {
         "seed": "ts-node prisma/seed.ts"
