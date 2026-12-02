@@ -14,8 +14,10 @@
         "frontend:dev": "pnpm --filter frontend start",
         "frontend:build": "pnpm --filter frontend build",
         "frontend:lint": "pnpm --filter frontend lint",
+        "frontend:test": "pnpm --filter frontend test",
         "db:migrate": "pnpm --filter backend db:migrate",
         "db:seed": "pnpm --filter backend db:seed",
-        "db:seed:performance": "pnpm --filter backend db:seed:performance"
+        "db:seed:performance": "pnpm --filter backend db:seed:performance",
+        "test": "pnpm backend:test && pnpm backend:test:e2e && pnpm frontend:test"
     }
 }
