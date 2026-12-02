@@ -1,4 +1,5 @@
 import { seedReferenceData } from '../../prisma/seed-data'
+import { PersonalDataCipher } from '../../src/claim-notices/personal-data-cipher'
 import { PrismaService } from '../../src/prisma/prisma.service'
 import { TEST_SCHEMA } from './test-database-url'
 
@@ -15,4 +16,5 @@ export const resetDatabase = async (prisma: PrismaService): Promise<void> => {
     await prisma.$executeRaw`ALTER SEQUENCE claim_number_seq RESTART WITH 1`
 }
 
-export const seedBaseData = (prisma: PrismaService): Promise<void> => seedReferenceData(prisma)
+export const seedBaseData = (prisma: PrismaService, cipher: PersonalDataCipher): Promise<void> =>
+    seedReferenceData(prisma, cipher)

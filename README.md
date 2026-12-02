@@ -36,6 +36,11 @@
 | `NODE_ENV` | `development` (Swagger se desactiva en `production`) |
 | `RATE_LIMIT_READS_PER_MINUTE` | `600` |
 | `RATE_LIMIT_WRITES_PER_MINUTE` | `120` |
+| `PERSONAL_DATA_ENCRYPTION_KEY` | 32 bytes aleatorios en base64; se generan con `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+
+`PERSONAL_DATA_ENCRYPTION_KEY` cifra el documento y el teléfono del conductor en la base
+(AES-256-GCM). Cada ambiente tiene su propia llave, que nunca se versiona. **Si se pierde, esos
+datos no se pueden recuperar**; si se filtra, hay que rotarla.
 
 ## Comandos (desde la raíz)
 
@@ -43,6 +48,7 @@
 |---|---|
 | Instalar dependencias | `pnpm install` |
 | Aplicar migraciones | `pnpm db:migrate` |
+| Cifrar documento y teléfono de avisos guardados antes del cifrado (solo bases existentes, idempotente) | `pnpm db:encrypt-personal-data` |
 | Cargar datos semilla (idempotente) | `pnpm db:seed` |
 | Cargar dataset de rendimiento (póliza AUT-0999999 con 41.200 avisos, idempotente) | `pnpm db:seed:performance` |
 | Iniciar el backend en desarrollo | `pnpm backend:dev` |

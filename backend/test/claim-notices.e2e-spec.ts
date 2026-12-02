@@ -1,6 +1,7 @@
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { EventType } from '@prisma/client'
 import request from 'supertest'
+import { isEncryptedValue, PersonalDataCipher } from '../src/claim-notices/personal-data-cipher'
 import { PrismaService } from '../src/prisma/prisma.service'
 import { createTestApp, TestClock } from './setup/create-test-app'
 import { resetDatabase, seedBaseData } from './setup/test-database'
@@ -67,6 +68,7 @@ describe('Claim notices (e2e)', () => {
     let app: NestExpressApplication
     let clock: TestClock
     let prisma: PrismaService
+    let cipher: PersonalDataCipher
 
     const postClaimNotice = (policyNumber: string, payload: object) =>
         request(app.getHttpServer()).post(`/api/v1/polizas/${policyNumber}/avisos`).send(payload)
@@ -77,11 +79,12 @@ describe('Claim notices (e2e)', () => {
     beforeAll(async () => {
         ;({ app, clock } = await createTestApp())
         prisma = app.get(PrismaService)
+        cipher = app.get(PersonalDataCipher)
     })
 
     beforeEach(async () => {
         await resetDatabase(prisma)
-        await seedBaseData(prisma)
+        await seedBaseData(prisma, cipher)
         clock.setNow(NOW)
     })
 
@@ -112,12 +115,51 @@ describe('Claim notices (e2e)', () => {
             const persisted = await prisma.claimNotice.findUniqueOrThrow({
                 where: { claimNumber: 'SIN-2026-0418734' },
             })
-            expect(persisted).toMatchObject({
-                driverDocumentNumber: DRIVER_DOCUMENT_NUMBER,
-                driverPhone: DRIVER_PHONE,
-                agentId: 'A-0001',
-                reportedAt: new Date(NOW),
+            expect(persisted).toMatchObject({ agentId: 'A-0001', reportedAt: new Date(NOW) })
+            expect(cipher.decrypt(persisted.driverDocumentNumber)).toBe(DRIVER_DOCUMENT_NUMBER)
+            expect(cipher.decrypt(persisted.driverPhone)).toBe(DRIVER_PHONE)
+        })
+
+        it('createClaimNotice_withValidPayload_storesDriverPersonalDataEncrypted', async () => {
+            await postClaimNotice('AUT-0004127', VALID_PAYLOAD)
+
+            const [storedRow] = await prisma.$queryRaw<
+                { document_number: string; phone: string }[]
+            >`
+                SELECT driver_document_number AS document_number, driver_phone AS phone
+                FROM claim_notices WHERE claim_number = 'SIN-2026-0418734'
+            `
+
+            expect(isEncryptedValue(storedRow.document_number)).toBe(true)
+            expect(isEncryptedValue(storedRow.phone)).toBe(true)
+            expect(storedRow.document_number).not.toContain(DRIVER_DOCUMENT_NUMBER)
+            expect(storedRow.phone).not.toContain(DRIVER_PHONE)
+        })
+
+        it('database_whenPersonalDataArrivesInPlaintext_rejectsTheRow', async () => {
+            const policy = await prisma.policy.findUniqueOrThrow({
+                where: { policyNumber: 'AUT-0004127' },
             })
+
+            const plaintextInsert = prisma.claimNotice.create({
+                data: {
+                    claimNumber: 'SIN-2026-0999999',
+                    policyId: policy.id,
+                    occurredAt: new Date('2026-11-17T21:30:00-05:00'),
+                    reportedAt: new Date(NOW),
+                    eventType: EventType.CHOQUE_SIMPLE,
+                    city: 'Bogotá',
+                    description: 'Inserción directa sin pasar por el repositorio.',
+                    driverDocumentType: 'CC',
+                    driverDocumentNumber: DRIVER_DOCUMENT_NUMBER,
+                    driverPhone: DRIVER_PHONE,
+                    isLateNotice: false,
+                    agentId: 'A-0001',
+                },
+            })
+
+            await expect(plaintextInsert).rejects.toThrow('encrypted_check')
+            expect(await prisma.claimNotice.count()).toBe(SEEDED_CLAIM_NOTICE_COUNT)
         })
 
         it('createClaimNotice_withLowercasePlateAndSurroundingSpaces_normalizesAndReturns201', async () => {
@@ -427,8 +469,8 @@ describe('Claim notices (e2e)', () => {
                         city: 'Cali',
                         description: 'Aviso sintético para paginación.',
                         driverDocumentType: 'CC',
-                        driverDocumentNumber: DRIVER_DOCUMENT_NUMBER,
-                        driverPhone: DRIVER_PHONE,
+                        driverDocumentNumber: cipher.encrypt(DRIVER_DOCUMENT_NUMBER),
+                        driverPhone: cipher.encrypt(DRIVER_PHONE),
                         isLateNotice: false,
                         agentId: 'A-0001',
                     }

@@ -1,5 +1,6 @@
 import { DocumentType, EventType, PolicyStatus, PrismaClient, VehicleClass } from '@prisma/client'
 import { formatClaimNumber, isLateNotice } from '../src/claim-notices/claim-notice.rules'
+import { createSeedCipher } from './seed-cipher'
 
 const PERFORMANCE_POLICY_NUMBER = 'AUT-0999999'
 const CLAIM_NOTICE_COUNT = 41_200
@@ -94,6 +95,7 @@ const seedPerformanceDataset = async (): Promise<void> => {
         }
         await prisma.claimNotice.deleteMany({ where: { policyId } })
         const random = createSeededRandom(RANDOM_SEED)
+        const cipher = createSeedCipher()
         const sequenceValues = await reserveClaimNumberSequenceValues(prisma, CLAIM_NOTICE_COUNT)
         for (let batchStart = 0; batchStart < CLAIM_NOTICE_COUNT; batchStart += BATCH_SIZE) {
             const claimNoticesBatch = sequenceValues
@@ -101,6 +103,11 @@ const seedPerformanceDataset = async (): Promise<void> => {
                 .map((sequenceValue, offset) =>
                     buildClaimNotice(policyId, batchStart + offset, sequenceValue, random),
                 )
+                .map(claimNotice => ({
+                    ...claimNotice,
+                    driverDocumentNumber: cipher.encrypt(claimNotice.driverDocumentNumber),
+                    driverPhone: cipher.encrypt(claimNotice.driverPhone),
+                }))
             await prisma.claimNotice.createMany({ data: claimNoticesBatch })
         }
         console.info(`Seeded ${CLAIM_NOTICE_COUNT} claim notices for ${PERFORMANCE_POLICY_NUMBER}`)

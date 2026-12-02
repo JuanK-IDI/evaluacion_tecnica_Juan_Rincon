@@ -6,6 +6,7 @@ import {
     PrismaClient,
     VehicleClass,
 } from '@prisma/client'
+import { PersonalDataCipher } from '../src/claim-notices/personal-data-cipher'
 
 const SEED_AGENT_ID = 'A-0001'
 
@@ -128,6 +129,7 @@ const seedPolicies = async (prisma: PrismaClient): Promise<Map<string, string>> 
 
 const seedClaimNotices = async (
     prisma: PrismaClient,
+    cipher: PersonalDataCipher,
     policyIdsByNumber: Map<string, string>,
 ): Promise<void> => {
     for (const { policyNumber, ...claimNotice } of CLAIM_NOTICES) {
@@ -137,6 +139,8 @@ const seedClaimNotices = async (
         }
         const data = {
             ...claimNotice,
+            driverDocumentNumber: cipher.encrypt(claimNotice.driverDocumentNumber),
+            driverPhone: cipher.encrypt(claimNotice.driverPhone),
             policyId,
             status: ClaimNoticeStatus.REGISTRADO,
             agentId: SEED_AGENT_ID,
@@ -161,8 +165,11 @@ const advanceClaimNumberSequence = async (prisma: PrismaClient): Promise<void> =
     `
 }
 
-export const seedReferenceData = async (prisma: PrismaClient): Promise<void> => {
+export const seedReferenceData = async (
+    prisma: PrismaClient,
+    cipher: PersonalDataCipher,
+): Promise<void> => {
     const policyIdsByNumber = await seedPolicies(prisma)
-    await seedClaimNotices(prisma, policyIdsByNumber)
+    await seedClaimNotices(prisma, cipher, policyIdsByNumber)
     await advanceClaimNumberSequence(prisma)
 }

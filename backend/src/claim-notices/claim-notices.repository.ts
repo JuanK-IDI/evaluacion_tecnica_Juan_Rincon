@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { EventType, Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ClaimNoticeCursor } from './claim-notice-cursor'
+import { PersonalDataCipher } from './personal-data-cipher'
 
 const SAME_EVENT_COLUMNS = ['policy_id', 'occurred_at', 'event_type']
 
@@ -66,7 +67,10 @@ const buildCursorFilter = (cursor: ClaimNoticeCursor): Prisma.ClaimNoticeWhereIn
 
 @Injectable()
 export class ClaimNoticesRepository {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly personalDataCipher: PersonalDataCipher,
+    ) {}
 
     findPolicyByNumber(policyNumber: string): Promise<PolicyRecord | null> {
         return this.prisma.policy.findUnique({ where: { policyNumber }, select: POLICY_SELECT })
@@ -83,7 +87,11 @@ export class ClaimNoticesRepository {
         data: Prisma.ClaimNoticeUncheckedCreateInput,
     ): Promise<ClaimNoticeRecord | undefined> {
         try {
-            return await this.prisma.claimNotice.create({ data, select: CLAIM_NOTICE_SELECT })
+            const created = await this.prisma.claimNotice.create({
+                data: this.encryptPersonalData(data),
+                select: CLAIM_NOTICE_SELECT,
+            })
+            return this.decryptPersonalData(created)
         } catch (error) {
             if (isSameEventConflict(error)) {
                 return undefined
@@ -92,11 +100,12 @@ export class ClaimNoticesRepository {
         }
     }
 
-    findSameEvent(key: SameEventKey): Promise<ClaimNoticeRecord | null> {
-        return this.prisma.claimNotice.findUnique({
+    async findSameEvent(key: SameEventKey): Promise<ClaimNoticeRecord | null> {
+        const existing = await this.prisma.claimNotice.findUnique({
             where: { policyId_occurredAt_eventType: key },
             select: CLAIM_NOTICE_SELECT,
         })
+        return existing ? this.decryptPersonalData(existing) : null
     }
 
     async findPage(
@@ -110,6 +119,27 @@ export class ClaimNoticesRepository {
             take: pageSize + 1,
             select: CLAIM_NOTICE_SELECT,
         })
-        return { records: rows.slice(0, pageSize), hasMore: rows.length > pageSize }
+        return {
+            records: rows.slice(0, pageSize).map(row => this.decryptPersonalData(row)),
+            hasMore: rows.length > pageSize,
+        }
+    }
+
+    private encryptPersonalData(
+        data: Prisma.ClaimNoticeUncheckedCreateInput,
+    ): Prisma.ClaimNoticeUncheckedCreateInput {
+        return {
+            ...data,
+            driverDocumentNumber: this.personalDataCipher.encrypt(data.driverDocumentNumber),
+            driverPhone: this.personalDataCipher.encrypt(data.driverPhone),
+        }
+    }
+
+    private decryptPersonalData<T extends ClaimNoticeRecord>(record: T): T {
+        return {
+            ...record,
+            driverDocumentNumber: this.personalDataCipher.decrypt(record.driverDocumentNumber),
+            driverPhone: this.personalDataCipher.decrypt(record.driverPhone),
+        }
     }
 }

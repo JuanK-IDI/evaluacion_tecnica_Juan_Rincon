@@ -17,6 +17,7 @@ export type ApplicationEnvironment = (typeof APPLICATION_ENVIRONMENTS)[number]
 const POSTGRES_URL_PATTERN = /^postgres(?:ql)?:\/\/\S+$/
 const HTTP_ORIGIN_PATTERN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/
 const AGENT_ID_PATTERN = /^A-\d{4}$/
+const BASE64_32_BYTE_KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/
 
 export class EnvironmentVariables {
     @IsIn(APPLICATION_ENVIRONMENTS)
@@ -58,6 +59,12 @@ export class EnvironmentVariables {
     @IsString()
     @Matches(AGENT_ID_PATTERN)
     TEST_AGENT_ID!: string
+
+    @IsString()
+    @Matches(BASE64_32_BYTE_KEY_PATTERN, {
+        message: 'PERSONAL_DATA_ENCRYPTION_KEY must be 32 random bytes encoded in base64',
+    })
+    PERSONAL_DATA_ENCRYPTION_KEY!: string
 
     @IsInt()
     @Min(1)
