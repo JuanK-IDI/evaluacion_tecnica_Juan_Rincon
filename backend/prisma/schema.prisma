@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VehicleClass {
+  AUTOMOVIL
+  CAMIONETA
+  MOTO
+
+  @@map("vehicle_class")
+}
+
+enum PolicyStatus {
+  ACTIVA
+  VENCIDA
+
+  @@map("policy_status")
+}
+
+enum EventType {
+  CHOQUE_SIMPLE
+  CHOQUE_CON_HERIDOS
+  HURTO_TOTAL
+  HURTO_PARCIAL
+
+  @@map("event_type")
+}
+
+enum ClaimNoticeStatus {
+  REGISTRADO
+
+  @@map("claim_notice_status")
+}
+
+enum DocumentType {
+  CC
+  CE
+  PA
+
+  @@map("document_type")
+}
+
+model Policy {
+  id                String        @id @default(uuid()) @db.Uuid
+  policyNumber      String        @unique @map("policy_number") @db.VarChar(11)
+  plate             String        @db.VarChar(6)
+  vehicleClass      VehicleClass  @map("vehicle_class")
+  policyholder      String        @db.VarChar(120)
+  coverageStartDate DateTime      @map("coverage_start_date") @db.Date
+  coverageEndDate   DateTime      @map("coverage_end_date") @db.Date
+  status            PolicyStatus
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  claimNotices      ClaimNotice[]
+
+  @@map("policies")
+}
+
+model ClaimNotice {
+  id                   String            @id @default(uuid()) @db.Uuid
+  claimNumber          String            @unique @map("claim_number") @db.VarChar(16)
+  policyId             String            @map("policy_id") @db.Uuid
+  policy               Policy            @relation(fields: [policyId], references: [id])
+  occurredAt           DateTime          @map("occurred_at") @db.Timestamptz(3)
+  reportedAt           DateTime          @map("reported_at") @db.Timestamptz(3)
+  eventType            EventType         @map("event_type")
+  city                 String            @db.VarChar(60)
+  description          String            @db.VarChar(500)
+  driverDocumentType   DocumentType      @map("driver_document_type")
+  driverDocumentNumber String            @map("driver_document_number") @db.VarChar(15)
+  driverPhone          String            @map("driver_phone") @db.VarChar(10)
+  isLateNotice         Boolean           @map("is_late_notice")
+  status               ClaimNoticeStatus @default(REGISTRADO)
+  agentId              String            @map("agent_id") @db.VarChar(20)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([policyId, occurredAt, eventType], map: "claim_notices_same_event_key")
+  @@index([policyId, occurredAt(sort: Desc), id(sort: Desc)], map: "claim_notices_policy_occurred_at_idx")
+  @@map("claim_notices")
+}

@@ -1,0 +1,17 @@
+{
+    "name": "claim-notices-workspace",
+    "private": true,
+    "packageManager": "pnpm@12.4.2",
+    "engines": {
+        "node": ">=22 <23"
+    },
+    "scripts": {
+        "backend:dev": "pnpm --filter backend start:dev",
+        "backend:build": "pnpm --filter backend build",
+        "backend:lint": "pnpm --filter backend lint",
+        "backend:test": "pnpm --filter backend test",
+        "backend:test:e2e": "pnpm --filter backend test:e2e",
+        "db:migrate": "pnpm --filter backend db:migrate",
+        "db:seed": "pnpm --filter backend db:seed"
+    }
+}
