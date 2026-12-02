@@ -11,6 +11,9 @@
         "backend:lint": "pnpm --filter backend lint",
         "backend:test": "pnpm --filter backend test",
         "backend:test:e2e": "pnpm --filter backend test:e2e",
+        "frontend:dev": "pnpm --filter frontend start",
+        "frontend:build": "pnpm --filter frontend build",
+        "frontend:lint": "pnpm --filter frontend lint",
         "db:migrate": "pnpm --filter backend db:migrate",
         "db:seed": "pnpm --filter backend db:seed",
         "db:seed:performance": "pnpm --filter backend db:seed:performance"

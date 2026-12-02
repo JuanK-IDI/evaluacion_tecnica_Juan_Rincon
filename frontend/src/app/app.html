@@ -1,0 +1,25 @@
+<a
+    href="#contenido"
+    class="sr-only rounded-md bg-surface px-4 py-2 font-semibold text-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+>
+    Saltar al contenido
+</a>
+<header class="border-b border-border bg-surface">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <p class="text-lg font-bold">Portal de avisos de siniestro de autos</p>
+        <p class="text-sm text-muted">Asesor de prueba</p>
+    </div>
+</header>
+
+@if (session.status() === 'closed') {
+    <main>
+        <app-session-closed (restartSession)="session.restart()" />
+    </main>
+} @else {
+    <router-outlet />
+    <app-session-expiry-dialog
+        [isOpen]="session.status() === 'expiring'"
+        [secondsRemaining]="session.secondsRemaining()"
+        (continueSession)="session.registerInteraction()"
+    />
+}
